@@ -21,7 +21,7 @@ type Reviewer = {
   id: string;
   name: string;
   email: string;
-  quota: ReviewerQuota | null;
+  quota: (ReviewerQuota & { activeTrack?: boolean | null }) | null;
 };
 
 export function QuotaAssignmentsDialog({
@@ -34,6 +34,7 @@ export function QuotaAssignmentsDialog({
   const [open, setOpen] = useState(false);
   const [reviewers, setReviewers] = useState<Reviewer[] | null>(null);
   const [targets, setTargets] = useState<Record<string, string>>({});
+  const [routing, setRouting] = useState<Record<string, "active" | "history" | "legacy">>({});
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [commonTarget, setCommonTarget] = useState("200");
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +58,11 @@ export function QuotaAssignmentsDialog({
             ]),
           ),
         );
+        setRouting(Object.fromEntries(result.reviewers.map((reviewer) => [
+          reviewer.id,
+          reviewer.quota?.activeTrack === true ? "active"
+            : reviewer.quota?.activeTrack === false ? "history" : "legacy",
+        ])));
         setSelected(
           new Set(result.reviewers.filter((r) => r.quota).map((r) => r.id)),
         );
@@ -81,6 +87,8 @@ export function QuotaAssignmentsDialog({
       await apiPut(endpoint, {
         reviewers: [...selected].map((reviewerId) => ({
           reviewerId,
+          activeTrack: routing[reviewerId] === "active" ? true
+            : routing[reviewerId] === "history" ? false : null,
           target:
             targets[reviewerId] === "none" ? null : Number(targets[reviewerId]),
         })),
@@ -116,7 +124,10 @@ export function QuotaAssignmentsDialog({
           abstract counts once. Positive targets are progress goals; reviewers
           can choose Continue screening after reaching them. Choose No target
           for reviews without a numerical goal. Set a target to 0 to pause new
-          reviews. Unselected reviewers keep their current targets.
+          reviews. Unselected reviewers keep their current targets. Track routing
+          controls what appears in My screening, not access or citation allocations.
+          Use History only for a previous track; it preserves earned credit. A
+          target of 0 still pauses the queue.
         </p>
         {error && <Alert variant="error">{error}</Alert>}
         {!reviewers ? (
@@ -176,6 +187,7 @@ export function QuotaAssignmentsDialog({
                   <tr className="border-b text-left">
                     <th className="p-2">Reviewer</th>
                     <th className="p-2">Target</th>
+                    <th className="p-2">Track routing</th>
                     <th className="p-2">Completed</th>
                     <th className="p-2">Remaining</th>
                   </tr>
@@ -250,6 +262,23 @@ export function QuotaAssignmentsDialog({
                           />
                           No target
                         </label>
+                      </td>
+                      <td className="p-2">
+                        <select
+                          aria-label={`Track routing for ${reviewer.name}`}
+                          className="rounded border border-input bg-background px-2 py-1"
+                          disabled={!selected.has(reviewer.id)}
+                          value={routing[reviewer.id] ?? "legacy"}
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            if (value !== "active" && value !== "history" && value !== "legacy") return;
+                            setRouting((previous) => ({ ...previous, [reviewer.id]: value }));
+                          }}
+                        >
+                          <option value="legacy">Use saved target</option>
+                          <option value="active">Active track</option>
+                          <option value="history">History only</option>
+                        </select>
                       </td>
                       <td className="p-2">
                         {reviewer.quota?.completed ?? "—"}

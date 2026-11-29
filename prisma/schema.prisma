@@ -2295,6 +2295,7 @@ model ScreeningQuota {
   poolId     String?
   reviewerId String
   target     Int? // null grants open reviewing without a target; zero pauses reviewing
+  activeTrack Boolean? // true: current track; false: history only; null: legacy quota
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

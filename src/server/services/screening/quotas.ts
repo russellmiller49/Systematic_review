@@ -16,6 +16,7 @@ export const saveQuotasSchema = z.object({
       z.object({
         reviewerId: z.string().min(1),
         target: z.number().int().min(0).max(1_000_000).nullable(),
+        activeTrack: z.boolean().nullable().optional(),
       }),
     )
     .min(1)
@@ -38,7 +39,7 @@ export async function lockScreeningStages(tx: Tx, stageIds: string[]) {
   }
 }
 
-async function completedByReviewer(
+export async function completedByReviewer(
   db: Tx,
   scope: QuotaScope,
   reviewerId?: string,
@@ -71,6 +72,7 @@ async function completedByReviewer(
       counts.set(row.reviewerId, (counts.get(row.reviewerId) ?? 0) + 1);
     return counts;
   }
+  if (!rows.length) return counts;
   if (!pooledGroups) {
     const members = await db.guidelineScreeningPoolMember.findMany({
       where: { poolId: scope.poolId },
@@ -206,6 +208,7 @@ export async function listQuotas(
       quota: saved
         ? {
             target: saved.target,
+            activeTrack: saved.activeTrack,
             completed,
             remaining:
               saved.target === null
@@ -275,7 +278,10 @@ export async function saveQuotas(
       const quota = before
         ? await tx.screeningQuota.update({
             where: { id: before.id },
-            data: { target: row.target },
+            data: {
+              target: row.target,
+              ...(row.activeTrack !== undefined ? { activeTrack: row.activeTrack } : {}),
+            },
           })
         : await tx.screeningQuota.create({ data: { ...scope, ...row } });
       await audit.record(tx, {
@@ -284,8 +290,8 @@ export async function saveQuotas(
         entityType: "ScreeningQuota",
         entityId: quota.id,
         action: audit.AuditActions.SCREENING_QUOTA_UPDATED,
-        previousValue: before ? { target: before.target } : undefined,
-        newValue: { ...scope, ...row },
+        previousValue: before ? { target: before.target, activeTrack: before.activeTrack } : undefined,
+        newValue: { ...scope, ...row, activeTrack: quota.activeTrack },
       });
     }
     return { updated: input.reviewers.length };
