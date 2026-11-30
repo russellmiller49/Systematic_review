@@ -125,6 +125,18 @@ describe("permission matrix", () => {
     expect(caps.has("project.members")).toBe(false);
   });
 
+  it("only project owners and administrators administer screening workload", () => {
+    for (const role of ["OWNER", "ADMIN"] as const) {
+      expect(can([role], "screening.assign")).toBe(true);
+    }
+    for (const role of ["REVIEWER", "TRAINEE", "ADJUDICATOR"] as const) {
+      expect(can([role], "screening.decide")).toBe(true);
+      expect(can([role], "screening.assign")).toBe(false);
+    }
+    expect(can(["REVIEWER", "ADJUDICATOR"], "screening.assign")).toBe(false);
+    expect(can(["OBSERVER"], "screening.assign")).toBe(false);
+  });
+
   it("no roles means no capabilities", () => {
     for (const cap of CAPABILITIES) expect(can([], cap)).toBe(false);
   });

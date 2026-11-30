@@ -275,6 +275,7 @@ export interface GuidelineScreeningConfiguration {
 
 // GET /api/projects/:guidelineId/screening/pooled?poolId=...
 export interface PooledQueueResponse {
+  canManageAssignments?: boolean;
   quota: ReviewerQuota | null;
   guideline: { id: string; title: string };
   pool: { id: string; name: string };

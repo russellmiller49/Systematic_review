@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { pooledScopeLabel, screeningQueueHref } from "@/lib/screening-scope";
+import { MyScreeningAssignments } from "@/components/screening/my-screening-assignments";
 import type { GuidelineScreeningConfiguration } from "@/components/screening/types";
 import { api, ApiError } from "@/lib/api";
 import { StatCard } from "@/components/layout/page-header";
@@ -341,45 +342,15 @@ export function ProjectDashboard({ projectId }: { projectId: string }) {
       {error && <Alert variant="error">{error}</Alert>}
 
       {!error && isGuideline && (
-        <section aria-label="Screening entry" className="space-y-3">
-          <h2 className="text-lg font-medium">Start your assigned screening</h2>
-          <p className="text-sm text-muted-foreground">
-            Confirm the scope assigned by your review lead. Working-group membership is separate
-            from screening scope. Your personal target, completed reviews, and remaining reviews
-            appear in the selected queue; citation counts below describe the shared corpus.
-          </p>
-          {screeningConfiguration ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {screeningConfiguration.pool && (
-                <Link
-                  className="rounded-lg border border-primary bg-card p-4"
-                  href={screeningQueueHref(projectId, `pool:${screeningConfiguration.pool.id}`)}
-                >
-                  <p className="font-semibold">
-                    Screen {pooledScopeLabel(screeningConfiguration.pool.picos)}
-                  </p>
-                  <p className="text-sm">
-                    {screeningConfiguration.pool.name} · relevance to any included PICO
-                  </p>
-                </Link>
-              )}
-              {screeningConfiguration.unpooledPicos.map((pico) => (
-                <Link
-                  key={pico.id}
-                  className="rounded-lg border border-border bg-card p-4"
-                  href={screeningQueueHref(projectId, `pico:${pico.id}`)}
-                >
-                  <p className="font-semibold">Screen PICO {pico.picoNumber} only</p>
-                  <p className="text-sm">{pico.title}</p>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm">
-              Open Screening queues to load the configured scope. If your assignment is unclear,
-              contact the review lead.
-            </p>
-          )}
+        <MyScreeningAssignments key={projectId} guidelineId={projectId} />
+      )}
+      {!error && family?.parentProject && (
+        <section aria-label="My screening" className="space-y-2">
+          <h2 className="text-lg font-medium">My screening</h2>
+          <Link className="font-medium text-primary hover:underline"
+            href={`/projects/${family.parentProject.id}#my-screening`}>
+            See assigned guideline screening tracks and progress
+          </Link>
         </section>
       )}
       {family?.screeningPoolMembership && (

@@ -247,7 +247,7 @@ export async function validateProjectAccessGrants(
         }
       }
       for (const id of projectIds)
-        await requirePermission(ctx, id, "screening.configure", tx);
+        await requirePermission(ctx, id, "screening.assign", tx);
       const stages = await tx.screeningStage.findMany({
         where: { projectId: { in: projectIds }, type: "TITLE_ABSTRACT" },
       });

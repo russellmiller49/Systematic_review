@@ -16,6 +16,7 @@ export const saveQuotasSchema = z.object({
       z.object({
         reviewerId: z.string().min(1),
         target: z.number().int().min(0).max(1_000_000).nullable(),
+        activeTrack: z.boolean().nullable().optional(),
       }),
     )
     .min(1)
@@ -38,7 +39,7 @@ export async function lockScreeningStages(tx: Tx, stageIds: string[]) {
   }
 }
 
-async function completedByReviewer(
+export async function completedByReviewer(
   db: Tx,
   scope: QuotaScope,
   reviewerId?: string,
@@ -71,6 +72,7 @@ async function completedByReviewer(
       counts.set(row.reviewerId, (counts.get(row.reviewerId) ?? 0) + 1);
     return counts;
   }
+  if (!rows.length) return counts;
   if (!pooledGroups) {
     const members = await db.guidelineScreeningPoolMember.findMany({
       where: { poolId: scope.poolId },
@@ -121,7 +123,7 @@ export async function quotaProgress(
 }
 
 async function resolveScope(ctx: Ctx, projectId: string, scope: QuotaScope) {
-  await requirePermission(ctx, projectId, "screening.configure");
+  await requirePermission(ctx, projectId, "screening.assign");
   const project = await prisma.project.findUniqueOrThrow({
     where: { id: projectId },
   });
@@ -149,7 +151,7 @@ async function resolveScope(ctx: Ctx, projectId: string, scope: QuotaScope) {
     if (!pool) throw notFound("Screening pool");
     projectIds = pool.members.map((m) => m.projectId);
     for (const id of projectIds)
-      await requirePermission(ctx, id, "screening.configure");
+      await requirePermission(ctx, id, "screening.assign");
   }
   const stages = await prisma.screeningStage.findMany({
     where: { projectId: { in: projectIds }, type: "TITLE_ABSTRACT" },
@@ -206,6 +208,7 @@ export async function listQuotas(
       quota: saved
         ? {
             target: saved.target,
+            activeTrack: saved.activeTrack,
             completed,
             remaining:
               saved.target === null
@@ -228,7 +231,7 @@ export async function saveQuotas(
   input: z.infer<typeof saveQuotasSchema>,
 ) {
   input = saveQuotasSchema.parse(input);
-  const { stages } = await resolveScope(ctx, projectId, scope);
+  const { stages, projectIds } = await resolveScope(ctx, projectId, scope);
   const eligible = await listQuotas(ctx, projectId, scope);
   if (
     input.reviewers.some(
@@ -244,6 +247,9 @@ export async function saveQuotas(
       tx,
       stages.map((s) => s.id),
     );
+    for (const id of new Set([projectId, ...projectIds])) {
+      await requirePermission(ctx, id, "screening.assign", tx);
+    }
     if (scope.poolId) {
       const members = await tx.guidelineScreeningPoolMember.findMany({
         where: { poolId: scope.poolId },
@@ -275,7 +281,10 @@ export async function saveQuotas(
       const quota = before
         ? await tx.screeningQuota.update({
             where: { id: before.id },
-            data: { target: row.target },
+            data: {
+              target: row.target,
+              ...(row.activeTrack !== undefined ? { activeTrack: row.activeTrack } : {}),
+            },
           })
         : await tx.screeningQuota.create({ data: { ...scope, ...row } });
       await audit.record(tx, {
@@ -284,8 +293,8 @@ export async function saveQuotas(
         entityType: "ScreeningQuota",
         entityId: quota.id,
         action: audit.AuditActions.SCREENING_QUOTA_UPDATED,
-        previousValue: before ? { target: before.target } : undefined,
-        newValue: { ...scope, ...row },
+        previousValue: before ? { target: before.target, activeTrack: before.activeTrack } : undefined,
+        newValue: { ...scope, ...row, activeTrack: quota.activeTrack },
       });
     }
     return { updated: input.reviewers.length };
