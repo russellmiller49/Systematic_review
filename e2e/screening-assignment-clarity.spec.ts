@@ -328,6 +328,9 @@ test("configured scope, explicit entry, independent PICO switches, admin inspect
       "Configured population 1",
     );
     await expect(reviewer.getByRole("button", { name: "Reviewer quotas" })).toHaveCount(0);
+    // Review controls stay available without exposing AI batch controls.
+    await expect(reviewer.getByRole("button", { name: /Run AI prescreen/ })).toHaveCount(0);
+    await expect(reviewer.getByText("Re-score citations that already have a score", { exact: true })).toHaveCount(0);
     await expect(reviewer.getByText("Fixed citation allocations", { exact: true })).toHaveCount(0);
 
     const closePoolTrack = await owner.request.put(

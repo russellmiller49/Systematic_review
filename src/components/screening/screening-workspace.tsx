@@ -327,6 +327,7 @@ function ProjectScreeningWorkspace({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [canConfigure, setCanConfigure] = useState(false);
   const [assignableProjectId, setAssignableProjectId] = useState<string | null>(null);
+  const [prescreenProjectId, setPrescreenProjectId] = useState<string | null>(null);
   const [canManageKeywords, setCanManageKeywords] = useState(false);
   const [ai, setAi] = useState<ProjectAiStatus | null>(null);
   const [keywords, setKeywords] = useState<ScreeningKeyword[] | null>(null);
@@ -397,6 +398,7 @@ function ProjectScreeningWorkspace({
         if (cancelled) return;
         setCanConfigure(p.myRoles.some((r) => CONFIGURE_ROLES.has(r)));
         setAssignableProjectId(p.capabilities.includes("screening.assign") ? projectId : null);
+        setPrescreenProjectId(p.capabilities.includes("screening.prescreen") ? projectId : null);
         setCanManageKeywords(p.capabilities.includes("screening.decide"));
         setAi(p.ai);
       })
@@ -404,6 +406,7 @@ function ProjectScreeningWorkspace({
         if (cancelled) return;
         setCanConfigure(false);
         setAssignableProjectId(null);
+        setPrescreenProjectId(null);
         setCanManageKeywords(false);
         setAi(null);
       });
@@ -460,7 +463,7 @@ function ProjectScreeningWorkspace({
                 onAssignmentsChanged={refreshAssignments}
               />
               {stage.type === "TITLE_ABSTRACT" &&
-                canConfigure &&
+                prescreenProjectId === projectId &&
                 ai?.enabled && (
                   <PrescreenPanel
                     projectId={projectId}

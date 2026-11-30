@@ -137,6 +137,18 @@ describe("permission matrix", () => {
     expect(can(["OBSERVER"], "screening.assign")).toBe(false);
   });
 
+  it("only project owners and administrators may manage AI prescreening", () => {
+    for (const role of ["OWNER", "ADMIN"] as const) {
+      expect(can([role], "screening.prescreen")).toBe(true);
+    }
+    for (const role of ["REVIEWER", "TRAINEE", "ADJUDICATOR"] as const) {
+      expect(can([role], "screening.decide")).toBe(true);
+      expect(can([role], "screening.prescreen")).toBe(false);
+    }
+    expect(can(["REVIEWER", "ADJUDICATOR"], "screening.prescreen")).toBe(false);
+    expect(can(["OBSERVER"], "screening.prescreen")).toBe(false);
+  });
+
   it("no roles means no capabilities", () => {
     for (const cap of CAPABILITIES) expect(can([], cap)).toBe(false);
   });

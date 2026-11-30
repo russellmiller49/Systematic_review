@@ -353,6 +353,9 @@ export async function updateStage(
   return prisma.$transaction(async (tx) => {
     const stage = await getStageOr404(tx, projectId, stageId);
     await lockScreeningStages(tx, [stage.id]);
+    if (input.aiShowScores !== undefined || input.aiRankingEnabled !== undefined) {
+      await requirePermission(ctx, projectId, "screening.prescreen", tx);
+    }
     if (
       stage.type === "TITLE_ABSTRACT" &&
       input.reviewersPerCitation !== undefined &&

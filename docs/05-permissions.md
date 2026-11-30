@@ -20,7 +20,7 @@
 
 Capabilities: `project.view`, `project.edit`, `project.members`, `protocol.edit`,
 `import.manage`, `dedup.manage`, `screening.decide`, `screening.adjudicate`,
-`screening.configure`, `screening.assign`, `fulltext.manage` (upload/link/retrieval/OA auto-fetch),
+`screening.configure`, `screening.assign`, `screening.prescreen`, `fulltext.manage` (upload/link/retrieval/OA auto-fetch),
 `extraction.templates`, `extraction.perform`, `extraction.adjudicate`, `rob.tools`,
 `rob.assess`, `rob.adjudicate`, `analysis.view`, `analysis.manage`, `prisma.snapshot`,
 `audit.view`, `export.create`, plus the collaboration-suite capabilities (2026-07-21):
@@ -70,6 +70,9 @@ Additional invariants enforced in services, beyond the matrix:
   workload inspection, quota changes, and pending-assignment resets require
   `screening.assign` (OWNER/ADMIN). Combined queues require this permission on
   the guideline and every member PICO. Reviewers can still vote and read their own progress.
+- Starting or rescoring AI prescreening, managing AI runs, and changing score
+  visibility or queue ranking require `screening.prescreen` (OWNER/ADMIN).
+  Reviewer access to existing scores still follows the stage's visibility setting.
 - Assignment resets require an audit reason and remove only PENDING rows with no saved decision;
   completed assignments, decisions, conflicts, and stage results are preserved.
 - Adjudicating your own two-way conflict is refused when the adjudicator is one of the
