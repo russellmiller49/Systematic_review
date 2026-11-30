@@ -13,6 +13,9 @@ export const CAPABILITIES = [
   "screening.decide",
   "screening.adjudicate",
   "screening.configure",
+  // Reviewer allocation, including fixed work and numerical quota targets.
+  "screening.assign",
+  "screening.prescreen",
   "fulltext.manage",
   "extraction.templates",
   "extraction.perform",

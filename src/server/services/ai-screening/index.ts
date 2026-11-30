@@ -137,7 +137,7 @@ export async function startPrescreenRun(
   stageId: string,
   input: z.infer<typeof startPrescreenSchema>,
 ): Promise<PrescreenRunView> {
-  await requirePermission(ctx, projectId, "screening.configure");
+  await requirePermission(ctx, projectId, "screening.prescreen");
   const provider = requireAiProvider();
   const config = getAiConfig();
 
@@ -183,6 +183,7 @@ export async function startPrescreenRun(
   // tx#1: record the run before the provider call so a crash mid-submit leaves an
   // inspectable PENDING row instead of an orphaned provider batch with no trace.
   const run = await prisma.$transaction(async (tx) => {
+    await requirePermission(ctx, projectId, "screening.prescreen", tx);
     const created = await tx.aiScreeningRun.create({
       data: {
         projectId,
@@ -252,7 +253,7 @@ export async function pollPrescreenRun(
   projectId: string,
   runId: string,
 ): Promise<PrescreenRunView> {
-  await requirePermission(ctx, projectId, "screening.configure");
+  await requirePermission(ctx, projectId, "screening.prescreen");
   const run = await prisma.aiScreeningRun.findFirst({ where: { id: runId, projectId } });
   if (!run) throw notFound("Prescreen run");
   if (run.status !== "SUBMITTED" || !run.providerBatchId) return runView(run);
@@ -397,7 +398,7 @@ export async function listRuns(
   runs: (PrescreenRunView & { requestedBy: { id: string; name: string } })[];
   eligible: { unscored: number; unsettled: number };
 }> {
-  await requirePermission(ctx, projectId, "screening.configure");
+  await requirePermission(ctx, projectId, "screening.prescreen");
   const stage = await getStageOr404(prisma, projectId, stageId);
   const [runs, unscored, unsettled] = await Promise.all([
     prisma.aiScreeningRun.findMany({
@@ -420,7 +421,7 @@ export async function getRun(
   projectId: string,
   runId: string,
 ): Promise<PrescreenRunView> {
-  await requirePermission(ctx, projectId, "screening.configure");
+  await requirePermission(ctx, projectId, "screening.prescreen");
   const run = await prisma.aiScreeningRun.findFirst({ where: { id: runId, projectId } });
   if (!run) throw notFound("Prescreen run");
   return runView(run);
@@ -431,7 +432,7 @@ export async function cancelRun(
   projectId: string,
   runId: string,
 ): Promise<PrescreenRunView> {
-  await requirePermission(ctx, projectId, "screening.configure");
+  await requirePermission(ctx, projectId, "screening.prescreen");
   const run = await prisma.aiScreeningRun.findFirst({ where: { id: runId, projectId } });
   if (!run) throw notFound("Prescreen run");
   if (run.status !== "PENDING" && run.status !== "SUBMITTED") {

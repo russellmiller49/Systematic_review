@@ -295,6 +295,7 @@ function GuidelineScreeningWorkspace({
           <ProjectScreeningWorkspace
             key={selectedPico.id}
             projectId={selectedPico.id}
+            initialStage="TITLE_ABSTRACT"
             showHeader={false}
           />
         </div>
@@ -316,13 +317,17 @@ function GuidelineScreeningWorkspace({
 function ProjectScreeningWorkspace({
   projectId,
   showHeader = true,
+  initialStage,
 }: {
   projectId: string;
   showHeader?: boolean;
+  initialStage?: ScreeningStageSummary["type"];
 }) {
   const [stages, setStages] = useState<ScreeningStageSummary[] | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [canConfigure, setCanConfigure] = useState(false);
+  const [assignableProjectId, setAssignableProjectId] = useState<string | null>(null);
+  const [prescreenProjectId, setPrescreenProjectId] = useState<string | null>(null);
   const [canManageKeywords, setCanManageKeywords] = useState(false);
   const [ai, setAi] = useState<ProjectAiStatus | null>(null);
   const [keywords, setKeywords] = useState<ScreeningKeyword[] | null>(null);
@@ -355,7 +360,7 @@ function ProjectScreeningWorkspace({
       .then((s) => {
         if (cancelled) return;
         setStages(s);
-        setActiveId((cur) => cur ?? s[0]?.id ?? null);
+        setActiveId((cur) => cur ?? s.find((stage) => stage.type === initialStage)?.id ?? s[0]?.id ?? null);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -369,7 +374,7 @@ function ProjectScreeningWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [projectId, stageReloadKey]);
+  }, [projectId, stageReloadKey, initialStage]);
 
   useEffect(() => {
     void loadKeywords();
@@ -385,19 +390,27 @@ function ProjectScreeningWorkspace({
   }
 
   useEffect(() => {
+    let cancelled = false;
     api<{ myRoles: string[]; capabilities: string[]; ai: ProjectAiStatus }>(
       `/api/projects/${projectId}`,
     )
       .then((p) => {
+        if (cancelled) return;
         setCanConfigure(p.myRoles.some((r) => CONFIGURE_ROLES.has(r)));
+        setAssignableProjectId(p.capabilities.includes("screening.assign") ? projectId : null);
+        setPrescreenProjectId(p.capabilities.includes("screening.prescreen") ? projectId : null);
         setCanManageKeywords(p.capabilities.includes("screening.decide"));
         setAi(p.ai);
       })
       .catch(() => {
+        if (cancelled) return;
         setCanConfigure(false);
+        setAssignableProjectId(null);
+        setPrescreenProjectId(null);
         setCanManageKeywords(false);
         setAi(null);
       });
+    return () => { cancelled = true; };
   }, [projectId]);
 
   function changeHighlightsEnabled(enabled: boolean) {
@@ -446,11 +459,11 @@ function ProjectScreeningWorkspace({
               <StageStrip
                 projectId={projectId}
                 stage={stage}
-                canConfigure={canConfigure}
+                canAssign={assignableProjectId === projectId}
                 onAssignmentsChanged={refreshAssignments}
               />
               {stage.type === "TITLE_ABSTRACT" &&
-                canConfigure &&
+                prescreenProjectId === projectId &&
                 ai?.enabled && (
                   <PrescreenPanel
                     projectId={projectId}
@@ -519,12 +532,12 @@ function ProjectScreeningWorkspace({
 function StageStrip({
   projectId,
   stage,
-  canConfigure,
+  canAssign,
   onAssignmentsChanged,
 }: {
   projectId: string;
   stage: ScreeningStageSummary;
-  canConfigure: boolean;
+  canAssign: boolean;
   onAssignmentsChanged: () => void;
 }) {
   const p = stage.progress;
@@ -558,7 +571,7 @@ function StageStrip({
             "no open conflicts"
           )}
         </p>
-        {canConfigure && (
+        {canAssign && (
           <div className="flex flex-wrap gap-2">
             {stage.type === "TITLE_ABSTRACT" &&
               stage.reviewersPerCitation === 2 && (
@@ -569,7 +582,7 @@ function StageStrip({
               )}
             <details className="relative">
               <summary className="cursor-pointer rounded-md border border-border px-3 py-2 text-xs text-muted-foreground">
-                Fixed assignments
+                Fixed citation allocations
               </summary>
               <div className="mt-2 flex flex-wrap gap-2">
                 <ManageAssignmentsDialog

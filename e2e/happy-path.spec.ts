@@ -68,7 +68,7 @@ test("sign-up to export, entirely through the UI", async ({ page }) => {
   // 5. Assign myself and screen every citation.
   await page.getByRole("link", { name: "Screening", exact: true }).click();
   await page.waitForURL(new RegExp(`/projects/${projectId}/screening`));
-  await page.getByText("Fixed assignments", { exact: true }).click();
+  await page.getByText("Fixed citation allocations", { exact: true }).click();
   await page.getByRole("button", { name: /assign reviewers/i }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("checkbox").first().check();

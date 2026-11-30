@@ -305,7 +305,8 @@ export function PooledScreeningWorkspace({
           </ul>
         </details>
         <div className="flex items-center gap-2">
-          {canConfigure && queue?.configuration.reviewersPerCitation === 2 && (
+          {queue?.pool.id === pool.id && queue.canManageAssignments === true &&
+            queue.configuration.reviewersPerCitation === 2 && (
             <QuotaAssignmentsDialog
               endpoint={`${endpoint}/quotas?poolId=${encodeURIComponent(pool.id)}`}
               onSaved={refresh}

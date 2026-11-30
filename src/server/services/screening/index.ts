@@ -353,6 +353,9 @@ export async function updateStage(
   return prisma.$transaction(async (tx) => {
     const stage = await getStageOr404(tx, projectId, stageId);
     await lockScreeningStages(tx, [stage.id]);
+    if (input.aiShowScores !== undefined || input.aiRankingEnabled !== undefined) {
+      await requirePermission(ctx, projectId, "screening.prescreen", tx);
+    }
     if (
       stage.type === "TITLE_ABSTRACT" &&
       input.reviewersPerCitation !== undefined &&
@@ -410,8 +413,9 @@ export async function createAssignments(
   stageId: string,
   input: z.infer<typeof createAssignmentsSchema>,
 ) {
-  await requirePermission(ctx, projectId, "screening.configure");
+  await requirePermission(ctx, projectId, "screening.assign");
   return prisma.$transaction(async (tx) => {
+    await requirePermission(ctx, projectId, "screening.assign", tx);
     const stage = await getStageOr404(tx, projectId, stageId);
     // Pooled abstract reopen holds these same stage guards while checking downstream
     // work. Do not assign full-text work against an eligibility result being removed.
@@ -522,13 +526,13 @@ export async function createAssignments(
 }
 
 // Admin workload view. It intentionally exposes counts and assignee identity only — never
-// blinded decision content. OWNER/ADMIN hold screening.configure.
+// blinded decision content. OWNER/ADMIN hold screening.assign.
 export async function listAssignmentAdmin(
   ctx: Ctx,
   projectId: string,
   stageId: string,
 ) {
-  await requirePermission(ctx, projectId, "screening.configure");
+  await requirePermission(ctx, projectId, "screening.assign");
   const stage = await getStageOr404(prisma, projectId, stageId);
 
   const grouped = await prisma.screeningAssignment.groupBy({
@@ -620,8 +624,9 @@ export async function resetPendingAssignments(
   stageId: string,
   input: z.infer<typeof resetPendingAssignmentsSchema>,
 ) {
-  await requirePermission(ctx, projectId, "screening.configure");
+  await requirePermission(ctx, projectId, "screening.assign");
   return prisma.$transaction(async (tx) => {
+    await requirePermission(ctx, projectId, "screening.assign", tx);
     const stage = await getStageOr404(tx, projectId, stageId);
     const reviewerIds = input.reviewerIds
       ? [...new Set(input.reviewerIds)]

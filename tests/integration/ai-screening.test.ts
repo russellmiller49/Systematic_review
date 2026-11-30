@@ -336,17 +336,29 @@ describe("ai prescreening runs", () => {
     );
   });
 
-  it("denies reviewers every run operation (screening.configure required)", async () => {
+  it("keeps AI runs and score settings limited to project Owner/Admin", async () => {
     const { owner, reviewer1, project, stage } = await setup();
     await createTestCitation(project.id);
-    const run = await aiScreening.startPrescreenRun(ctx(owner.id), project.id, stage.id, {});
-
+    const reviewer = ctx(reviewer1.id);
     await expectAppError(
-      aiScreening.startPrescreenRun(ctx(reviewer1.id), project.id, stage.id, {}),
+      aiScreening.startPrescreenRun(reviewer, project.id, stage.id, {}),
       "FORBIDDEN",
     );
     await expectAppError(
-      aiScreening.pollPrescreenRun(ctx(reviewer1.id), project.id, run.id),
+      aiScreening.startPrescreenRun(reviewer, project.id, stage.id, { rescoreExisting: true }),
+      "FORBIDDEN",
+    );
+    await expectAppError(
+      screening.updateStage(reviewer, project.id, stage.id, {
+        aiShowScores: false,
+        aiRankingEnabled: true,
+      }),
+      "FORBIDDEN",
+    );
+    expect(await prisma.aiScreeningRun.count({ where: { stageId: stage.id } })).toBe(0);
+    const run = await aiScreening.startPrescreenRun(ctx(owner.id), project.id, stage.id, {});
+    await expectAppError(
+      aiScreening.pollPrescreenRun(reviewer, project.id, run.id),
       "FORBIDDEN",
     );
     await expectAppError(aiScreening.listRuns(ctx(reviewer1.id), project.id, stage.id), "FORBIDDEN");

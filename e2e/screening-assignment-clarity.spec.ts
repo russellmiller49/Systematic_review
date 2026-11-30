@@ -307,10 +307,42 @@ test("configured scope, explicit entry, independent PICO switches, admin inspect
     await expect(
       reviewer.getByText("Current scope: PICOs 3, 4 together", { exact: false }),
     ).toBeVisible();
+    // The same ordinary member sees own work from the dashboard and can open the
+    // correct queue without seeing assignment-management controls.
+    const individual = await db.screeningStage.findFirstOrThrow({
+      where: { projectId: picos[0].id, type: "TITLE_ABSTRACT" },
+    });
+    const activePico = await owner.request.put(
+      `/api/projects/${picos[0].id}/screening/stages/${individual.id}/quotas`,
+      { data: { reviewers: [{ reviewerId: user.id, target: 399, activeTrack: true }] } },
+    );
+    expect(activePico.ok(), await activePico.text()).toBeTruthy();
+
     await reviewer.goto(`/projects/${guideline.id}`);
-    await expect(
-      reviewer.getByRole("link", { name: /Screen PICOs 3, 4 together/ }).first(),
-    ).toBeVisible();
+    const myScreening = reviewer.getByRole("region", { name: "My screening", exact: true });
+    await expect(myScreening).toContainText("1 completed review");
+    await expect(myScreening.getByRole("link", { name: "Start PICO 1 only" })).toBeVisible();
+    await expect(myScreening.getByRole("link", { name: "Continue PICOs 3, 4 together" })).toBeVisible();
+    await myScreening.getByRole("link", { name: "Start PICO 1 only" }).click();
+    await expect(reviewer.getByRole("region", { name: "Screening scope" })).toContainText(
+      "Configured population 1",
+    );
+    await expect(reviewer.getByRole("button", { name: "Reviewer quotas" })).toHaveCount(0);
+    // Review controls stay available without exposing AI batch controls.
+    await expect(reviewer.getByRole("button", { name: /Run AI prescreen/ })).toHaveCount(0);
+    await expect(reviewer.getByText("Re-score citations that already have a score", { exact: true })).toHaveCount(0);
+    await expect(reviewer.getByText("Fixed citation allocations", { exact: true })).toHaveCount(0);
+
+    const closePoolTrack = await owner.request.put(
+      `/api/projects/${guideline.id}/screening/pooled/quotas?poolId=${pool.id}`,
+      { data: { reviewers: [{ reviewerId: user.id, target: 1, activeTrack: false }] } },
+    );
+    expect(closePoolTrack.ok(), await closePoolTrack.text()).toBeTruthy();
+    await reviewer.goto(`/projects/${picos[0].id}`);
+    await reviewer.getByRole("link", { name: "See assigned guideline screening tracks and progress" }).click();
+    await expect(myScreening).toContainText("PICOs 3, 4 together: 1 completed · Earlier work");
+    await expect(myScreening).toContainText("1 completed review");
+    await expect(myScreening.getByRole("link", { name: "Continue PICOs 3, 4 together" })).toHaveCount(0);
     await reviewer.goto(`/projects/${guideline.id}/screening?queue=pool%3Aremoved`);
     await expect(
       reviewer.getByText("The queue in this link is no longer configured", { exact: false }),

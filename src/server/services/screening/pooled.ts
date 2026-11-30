@@ -310,13 +310,17 @@ async function loadGuidelinePoolSelection(
       "This screening pool contains a project outside its guideline family",
     );
   }
+  let canManagePicoAssignments = selected.length > 0;
   for (const project of selected) {
-    await requirePermission(ctx, project.id, capability);
+    const member = await requirePermission(ctx, project.id, capability);
+    canManagePicoAssignments =
+      canManagePicoAssignments && can(member.roles, "screening.assign");
   }
   return {
     guideline: { id: guideline.id, title: guideline.title },
     pool: { id: pool.id, name: pool.name },
     selected,
+    canManagePicoAssignments,
   };
 }
 
@@ -513,6 +517,9 @@ export async function getPooledQueue(
         guideline: family.guideline,
         pool: family.pool,
         picos: family.selected,
+        canManageAssignments:
+          can(membership.roles, "screening.assign") &&
+          family.canManagePicoAssignments,
         configuration: {
           reviewersPerCitation: required,
           blinded: stages.some((s) => s.blinded),
@@ -601,7 +608,7 @@ export async function createPooledAssignments(
     ctx,
     guidelineId,
     input.poolId,
-    "screening.configure",
+    "screening.assign",
   );
   const orderedProjectIds = family.selected.map((project) => project.id);
   const stages = await titleAbstractStages(orderedProjectIds);
@@ -614,6 +621,10 @@ export async function createPooledAssignments(
   }
 
   return prisma.$transaction(async (tx) => {
+    await requirePermission(ctx, guidelineId, "screening.assign", tx);
+    for (const projectId of orderedProjectIds) {
+      await requirePermission(ctx, projectId, "screening.assign", tx);
+    }
     const members = await tx.projectMember.findMany({
       where: {
         projectId: { in: orderedProjectIds },
