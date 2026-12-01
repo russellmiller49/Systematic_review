@@ -11,6 +11,7 @@ import { PageHeader, StatCard } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Alert, EmptyState, Progress, Skeleton } from "@/components/ui/misc";
+import { Select } from "@/components/ui/select";
 import { ArticleList } from "./article-navigator";
 import { ArticlePosition } from "./article-position";
 import { DecisionControls } from "./decision-controls";
@@ -27,6 +28,7 @@ import type {
   DecisionValue,
   ExclusionReasonOption,
   PooledNavigatorFilter,
+  PooledNavigatorSort,
   PooledPico,
   PooledQueueResponse,
 } from "./types";
@@ -46,6 +48,7 @@ export function PooledScreeningWorkspace({
   const [queue, setQueue] = useState<PooledQueueResponse | null>(null);
   const [view, setView] = useState("my-screening");
   const [filter, setFilter] = useState<PooledNavigatorFilter>("AVAILABLE");
+  const [sort, setSort] = useState<PooledNavigatorSort>("QUEUE");
   const [page, setPage] = useState(1);
   const [searchDraft, setSearchDraft] = useState("");
   const [query, setQuery] = useState("");
@@ -79,6 +82,7 @@ export function PooledScreeningWorkspace({
       page: String(page),
       limit: "50",
       status: filter,
+      sort,
     });
     if (query) params.set("q", query);
     api<PooledQueueResponse>(`${endpoint}?${params}`)
@@ -111,7 +115,7 @@ export function PooledScreeningWorkspace({
     return () => {
       generationRef.current++;
     };
-  }, [canScreen, endpoint, pool.id, page, filter, query, reloadKey]);
+  }, [canScreen, endpoint, pool.id, page, filter, sort, query, reloadKey]);
 
   useEffect(() => {
     if (busy || excludeOpen) return;
@@ -474,6 +478,23 @@ export function PooledScreeningWorkspace({
                 selectedId={selectedId}
                 searchDraft={searchDraft}
                 searchLabel="Search pooled articles"
+                sortControl={
+                  queue.configuration.hasLikelihoodScores && (
+                    <Select
+                      aria-label="Sort pooled articles"
+                      value={sort}
+                      disabled={busy || loading}
+                      onChange={(event) => {
+                        if (busyRef.current) return;
+                        setSort(event.currentTarget.value as PooledNavigatorSort);
+                        changePage(1);
+                      }}
+                    >
+                      <option value="QUEUE">Queue order</option>
+                      <option value="LIKELIHOOD">Highest AI likelihood</option>
+                    </Select>
+                  )
+                }
                 keywords={[]}
                 highlightsEnabled={false}
                 loading={loading || busy}
@@ -513,6 +534,16 @@ export function PooledScreeningWorkspace({
                       clampAbstract={false}
                     >
                       <div className="space-y-3">
+                        {current.aiLikelihood && (
+                          <div className="rounded-md border border-border bg-muted/40 p-3">
+                            <p className="text-sm font-semibold">
+                              AI likelihood {current.aiLikelihood.score}/100
+                            </p>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                              {current.aiLikelihood.rationale}
+                            </p>
+                          </div>
+                        )}
                         <div>
                           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                             Imported in · provenance only

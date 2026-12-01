@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { KeywordHighlightedText } from "@/components/citations/keyword-highlighted-text";
 import { Badge } from "@/components/ui/badge";
@@ -91,6 +91,7 @@ export interface ArticleListRow {
   completedReviews: number;
   requiredReviews: number;
   canDecide: boolean;
+  aiLikelihood?: { score: number } | null;
 }
 
 interface ArticleListProps<F extends string> {
@@ -101,6 +102,7 @@ interface ArticleListProps<F extends string> {
   filter: F;
   filterOptions: { value: F; label: string; count: number }[];
   searchLabel: string;
+  sortControl?: ReactNode;
   selectedId: string | null;
   searchDraft: string;
   keywords: ScreeningKeyword[];
@@ -162,6 +164,7 @@ export function ArticleList<F extends string>({
   filter,
   selectedId,
   searchDraft,
+  sortControl,
   keywords,
   highlightsEnabled,
   loading,
@@ -239,6 +242,8 @@ export function ArticleList<F extends string>({
             ))}
           </Select>
         </div>
+
+        {sortControl}
 
         <form
           className="flex gap-1.5"
@@ -377,6 +382,11 @@ export function ArticleList<F extends string>({
                       </span>
                     )}
                     <ArticleStatus item={item} />
+                    {item.aiLikelihood && (
+                      <Badge variant="outline">
+                        AI likelihood {item.aiLikelihood.score}/100
+                      </Badge>
+                    )}
                   </span>
                 </button>
               </div>

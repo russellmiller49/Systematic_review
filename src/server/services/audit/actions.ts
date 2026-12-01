@@ -203,6 +203,7 @@ export const AuditActions = {
   AI_PRESCREEN_COMPLETED: "ai.prescreen.completed",
   AI_PRESCREEN_FAILED: "ai.prescreen.failed",
   AI_PRESCREEN_CANCELED: "ai.prescreen.canceled",
+  AI_POOLED_SCORES_IMPORTED: "ai.pooled_scores.imported",
   AI_EXTRACTION_STARTED: "ai.extraction.started",
   AI_EXTRACTION_COMPLETED: "ai.extraction.completed",
   AI_EXTRACTION_FAILED: "ai.extraction.failed",

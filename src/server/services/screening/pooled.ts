@@ -10,6 +10,7 @@ import { z } from "zod";
 import { Prisma, type ScreeningStage } from "@prisma/client";
 import { quotaProgress, lockScreeningStages } from "./quotas";
 import { groupPooledCitationRows } from "./grouping";
+import { pooledLikelihoodKey } from "./pooled-likelihood";
 import {
   loadPooledState,
   loadPooledCitationGroups,
@@ -50,6 +51,7 @@ export const pooledNavigatorQuerySchema = pooledSelectionSchema.extend({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   q: z.string().trim().max(500).optional(),
   status: z.enum(["AVAILABLE", "MY_REVIEWED", "ALL"]).default("AVAILABLE"),
+  sort: z.enum(["QUEUE", "LIKELIHOOD"]).default("QUEUE"),
 });
 
 export const createPooledAssignmentsSchema = z.object({
@@ -210,6 +212,13 @@ export async function saveGuidelineScreeningPool(
             createdById: ctx.userId,
           },
         });
+    if (
+      before &&
+      (before.members.length !== requested.size ||
+        before.members.some(({ projectId }) => !requested.has(projectId)))
+    ) {
+      await tx.pooledScreeningSuggestion.deleteMany({ where: { poolId: pool.id } });
+    }
     await tx.guidelineScreeningPoolMember.deleteMany({
       where: { poolId: pool.id },
     });
@@ -429,7 +438,7 @@ export async function getPooledQueue(
   const required = stages[0]!.reviewersPerCitation;
   return prisma.$transaction(
     async (tx) => {
-      const [states, reasons, searchMatches] = await Promise.all([
+      const [states, reasons, searchMatches, likelihoodRows] = await Promise.all([
         loadPooledState(
           tx,
           projectIds,
@@ -457,7 +466,14 @@ export async function getPooledQueue(
         OR strpos(lower(coalesce("authors"::text, '')), lower(${query.q})) > 0)
     `)
           : null,
+        tx.pooledScreeningSuggestion.findMany({
+          where: { poolId: family.pool.id },
+          select: { citationGroupKey: true, score: true },
+        }),
       ]);
+      const likelihoodByKey = new Map(
+        likelihoodRows.map(({ citationGroupKey, score }) => [citationGroupKey, score]),
+      );
       const quota = await quotaProgress(
         tx,
         { poolId: query.poolId },
@@ -481,13 +497,28 @@ export async function getPooledQueue(
       const myReviewed = classified.filter(
         (row) => row.personal.hasReviewed,
       ).length;
-      const filtered = matches.filter(
-        ({ personal }) =>
-          query.status === "ALL" ||
-          (query.status === "AVAILABLE"
-            ? personal.available
-            : personal.hasReviewed),
-      );
+      const filtered = matches
+        .filter(
+          ({ personal }) =>
+            query.status === "ALL" ||
+            (query.status === "AVAILABLE"
+              ? personal.available
+              : personal.hasReviewed),
+        )
+        .map((row) => ({
+          ...row,
+          likelihoodKey: likelihoodByKey.size
+            ? pooledLikelihoodKey(row.state.group)
+            : "",
+        }));
+      if (query.sort === "LIKELIHOOD" && likelihoodByKey.size) {
+        // Stable ties retain queue order. Zero is a valid score and sorts above unscored.
+        filtered.sort(
+          (a, b) =>
+            (likelihoodByKey.get(b.likelihoodKey) ?? -1) -
+            (likelihoodByKey.get(a.likelihoodKey) ?? -1),
+        );
+      }
       const total = filtered.length;
       const totalPages = Math.max(1, Math.ceil(total / query.limit));
       const page = Math.min(query.page, totalPages);
@@ -498,10 +529,30 @@ export async function getPooledQueue(
       const pageIds = pageStates.flatMap(({ state }) =>
         state.group.map((c) => c.id),
       );
-      const hydrated = await tx.citation.findMany({
-        where: { id: { in: pageIds } },
-        select: pooledCitationSelect,
-      });
+      const pageLikelihoodKeys = pageStates
+        .map(({ likelihoodKey }) => likelihoodKey)
+        .filter((key) => likelihoodByKey.has(key));
+      const [hydrated, pageSuggestions] = await Promise.all([
+        tx.citation.findMany({
+          where: { id: { in: pageIds } },
+          select: pooledCitationSelect,
+        }),
+        pageLikelihoodKeys.length
+          ? tx.pooledScreeningSuggestion.findMany({
+              where: {
+                poolId: family.pool.id,
+                citationGroupKey: { in: pageLikelihoodKeys },
+              },
+              select: { citationGroupKey: true, score: true, rationale: true },
+            })
+          : [],
+      ]);
+      const suggestionByKey = new Map(
+        pageSuggestions.map(({ citationGroupKey, score, rationale }) => [
+          citationGroupKey,
+          { score: Math.round(score), rationale },
+        ]),
+      );
       const citationById = new Map(hydrated.map((c) => [c.id, c]));
       const projectById = new Map(family.selected.map((p) => [p.id, p]));
       const labels = [...new Set(reasons.map((r) => r.label))];
@@ -523,6 +574,7 @@ export async function getPooledQueue(
         configuration: {
           reviewersPerCitation: required,
           blinded: stages.some((s) => s.blinded),
+          hasLikelihoodScores: likelihoodByKey.size > 0,
         },
         quota,
         summary: { available, myReviewed },
@@ -563,7 +615,7 @@ export async function getPooledQueue(
         total,
         pagination: { page, limit: query.limit, total, totalPages },
         reasons: commonReasons,
-        items: pageStates.map(({ state, personal }) => {
+        items: pageStates.map(({ state, personal, likelihoodKey }) => {
           const group = state.group.map((c) => citationById.get(c.id)!);
           const representative = bestRepresentative(group);
           const byProject = new Map<string, string[]>();
@@ -588,6 +640,7 @@ export async function getPooledQueue(
             finalOutcome: state.finalOutcome,
             canDecide: personal.available || personal.canRevise,
             needsSynchronization: state.needsSynchronization,
+            aiLikelihood: suggestionByKey.get(likelihoodKey) ?? null,
           };
         }),
       };

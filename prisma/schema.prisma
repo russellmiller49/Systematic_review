@@ -946,10 +946,25 @@ model GuidelineScreeningPool {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  guideline Project                        @relation("GuidelineScreeningPoolGuideline", fields: [guidelineId], references: [id])
-  createdBy User                           @relation("GuidelineScreeningPoolCreator", fields: [createdById], references: [id])
-  members   GuidelineScreeningPoolMember[]
-  quotas    ScreeningQuota[]
+  guideline   Project                        @relation("GuidelineScreeningPoolGuideline", fields: [guidelineId], references: [id])
+  createdBy   User                           @relation("GuidelineScreeningPoolCreator", fields: [createdById], references: [id])
+  members     GuidelineScreeningPoolMember[]
+  quotas      ScreeningQuota[]
+  suggestions PooledScreeningSuggestion[]
+}
+
+// Advisory score for one current publication group in one pooled queue.
+model PooledScreeningSuggestion {
+  poolId           String
+  citationGroupKey String   @db.Char(64)
+  score            Float
+  rationale        String
+  modelVersion     String
+  sourceSnapshotAt DateTime
+
+  pool GuidelineScreeningPool @relation(fields: [poolId], references: [id], onDelete: Cascade)
+
+  @@id([poolId, citationGroupKey])
 }
 
 model GuidelineScreeningPoolMember {

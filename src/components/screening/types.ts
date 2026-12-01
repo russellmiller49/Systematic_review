@@ -255,6 +255,7 @@ export interface PooledQueueItem {
   finalOutcome: "INCLUDE" | "EXCLUDE" | null;
   canDecide: boolean;
   needsSynchronization: boolean;
+  aiLikelihood: { score: number; rationale: string } | null;
   citationIds: string[];
   citation: QueueCitation;
   picos: (PooledPico & { citationIds: string[] })[];
@@ -283,6 +284,7 @@ export interface PooledQueueResponse {
   configuration: {
     reviewersPerCitation: number;
     blinded: boolean;
+    hasLikelihoodScores: boolean;
   };
   summary: { available: number; myReviewed: number };
   adminSummary: {
@@ -308,3 +310,5 @@ export interface ReviewerQuota {
 }
 
 export type PooledNavigatorFilter = "AVAILABLE" | "MY_REVIEWED" | "ALL";
+
+export type PooledNavigatorSort = "QUEUE" | "LIKELIHOOD";
