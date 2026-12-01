@@ -6,6 +6,7 @@ import {
 } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { signUp, expectNoErrorOverlay } from "./helpers";
+import { pooledLikelihoodKey } from "../src/server/services/screening/pooled-likelihood";
 
 const db = new PrismaClient();
 test.afterAll(async () => {
@@ -163,6 +164,21 @@ test("pooled reviewer freely navigates, skips, screens a non-first abstract, and
     );
     expect(quotas.ok(), await quotas.text()).toBeTruthy();
     const projectIds = picos.slice(1).map((p) => p.id);
+    const highest = await db.citation.findMany({
+      where: { projectId: { in: projectIds }, doi: "10.5678/open-65" },
+      select: { id: true, updatedAt: true },
+    });
+    expect(highest).toHaveLength(3);
+    await db.pooledScreeningSuggestion.create({
+      data: {
+        poolId: pool.id,
+        citationGroupKey: pooledLikelihoodKey(highest),
+        score: 97.9,
+        rationale: "This is the highest priority screening record in the fixture.",
+        sourceSnapshotAt: new Date(),
+        modelVersion: "browser-test",
+      },
+    });
     const reviewerId = (
       await db.user.findUniqueOrThrow({
         where: { email: `pool-reviewer-${stamp}@test.local` },
@@ -188,6 +204,14 @@ test("pooled reviewer freely navigates, skips, screens a non-first abstract, and
     await expect(
       reviewer.getByText("Pool health", { exact: true }),
     ).toHaveCount(0);
+
+    const sort = navigator.getByRole("combobox", { name: "Sort pooled articles" });
+    await sort.selectOption({ label: "Highest AI likelihood" });
+    await expect(navigator.getByRole("listitem").first()).toContainText("Open abstract 065");
+    await expect(navigator.getByRole("listitem").first()).toContainText("AI likelihood 98/100");
+    await expect(article.getByText("This is the highest priority screening record in the fixture.")).toBeVisible();
+    await sort.selectOption({ label: "Queue order" });
+    await expect(navigator.getByRole("listitem").first()).toContainText("Open abstract 001");
 
     // Skip with arrows, cross page boundaries, and search the logical corpus.
     await choose(reviewer, "001");

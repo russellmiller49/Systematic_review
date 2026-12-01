@@ -11,6 +11,7 @@ export const pooledIdentitySelect = {
   pmid: true,
   normalizedTitle: true,
   createdAt: true,
+  updatedAt: true,
 } satisfies Prisma.CitationSelect;
 
 export async function loadPooledCitationGroups(db: Tx, projectIds: string[]) {

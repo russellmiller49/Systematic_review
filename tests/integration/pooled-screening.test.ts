@@ -4,6 +4,7 @@ import { AppError } from "@/server/errors";
 import * as projects from "@/server/services/projects";
 import * as pooled from "@/server/services/screening/pooled";
 import * as screening from "@/server/services/screening";
+import { pooledLikelihoodKey } from "@/server/services/screening/pooled-likelihood";
 import { resetDb } from "../db-utils";
 import {
   addOrgMember,
@@ -187,6 +188,99 @@ describe("guideline pooled abstract screening", () => {
       }),
       "INVALID_STATE",
     );
+  });
+
+  it("ranks whole pooled groups before pagination and drops scores for changed evidence or membership", async () => {
+    const { owner, reviewer1, guideline, pico1, pico2, pico3 } = await createFamily();
+    const unscored = await createTestCitation(pico1.id, {
+      title: "First unscored article",
+    });
+    const zero = await createTestCitation(pico1.id, {
+      title: "Article with a zero likelihood score",
+    });
+    const shared = await createTestCitation(pico1.id, {
+      title: "Article with the highest likelihood",
+      doi: "10.1000/high-score",
+    });
+    const copy = await createTestCitation(pico2.id, {
+      title: "Searchable title on another copy",
+      doi: "10.1000/high-score",
+    });
+    const projectIds = [pico1.id, pico2.id];
+    const pool = await pooled.saveGuidelineScreeningPool(ctx(owner.id), guideline.id, {
+      name: "Likelihood pool",
+      projectIds,
+    });
+    await pooled.createPooledAssignments(ctx(owner.id), guideline.id, {
+      poolId: pool.id,
+      reviewerIds: [reviewer1.id],
+      strategy: "all",
+    });
+    const before = await pooled.getPooledQueue(ctx(reviewer1.id), guideline.id, {
+      poolId: pool.id,
+    });
+    expect(before.configuration.hasLikelihoodScores).toBe(false);
+    expect(before.items.map((item) => item.aiLikelihood)).toEqual([null, null, null]);
+
+    await prisma.pooledScreeningSuggestion.createMany({
+      data: [
+        { group: [copy, shared], score: 97.8 },
+        { group: [zero], score: 0 },
+      ].map(({ group, score }) => ({
+        poolId: pool.id,
+        citationGroupKey: pooledLikelihoodKey(group),
+        score,
+        rationale: "Title and abstract support review.",
+        sourceSnapshotAt: new Date(),
+        modelVersion: "test",
+      })),
+    });
+
+    const list = (input: Partial<Parameters<typeof pooled.getPooledQueue>[2]> = {}) =>
+      pooled.getPooledQueue(ctx(reviewer1.id), guideline.id, {
+        poolId: pool.id,
+        ...input,
+      });
+    const ranked = await list({ sort: "LIKELIHOOD", limit: 1 });
+    expect(ranked.configuration.hasLikelihoodScores).toBe(true);
+    expect(ranked.items[0]).toMatchObject({
+      citationIds: [shared.id, copy.id].sort(),
+      aiLikelihood: { score: 98, rationale: "Title and abstract support review." },
+      myDecision: null,
+      finalOutcome: null,
+      canDecide: true,
+    });
+    expect((await list({ sort: "LIKELIHOOD", limit: 1, page: 2 })).items[0]).toMatchObject({
+      id: zero.id,
+      aiLikelihood: { score: 0 },
+    });
+    expect((await list({ sort: "LIKELIHOOD", limit: 1, page: 3 })).items[0]).toMatchObject({
+      id: unscored.id,
+      aiLikelihood: null,
+    });
+    expect((await list()).items.map((item) => item.id)).toEqual(
+      before.items.map((item) => item.id),
+    );
+    expect((await list({ sort: "LIKELIHOOD", q: copy.title })).items).toHaveLength(1);
+
+    await prisma.citation.update({
+      where: { id: copy.id },
+      data: { abstract: "A replacement abstract.", updatedAt: new Date(copy.updatedAt.getTime() + 1000) },
+    });
+    expect((await list({ sort: "LIKELIHOOD", q: copy.title })).items[0]?.aiLikelihood).toBeNull();
+    await pooled.saveGuidelineScreeningPool(ctx(owner.id), guideline.id, {
+      name: "Renamed likelihood pool",
+      projectIds,
+    });
+    expect(await prisma.pooledScreeningSuggestion.count({ where: { poolId: pool.id } })).toBe(2);
+    await pooled.saveGuidelineScreeningPool(ctx(owner.id), guideline.id, {
+      name: "Changed likelihood pool",
+      projectIds: [pico1.id, pico3.id],
+    });
+    expect(await prisma.pooledScreeningSuggestion.count({ where: { poolId: pool.id } })).toBe(0);
+    expect(await prisma.screeningDecision.count({
+      where: { citationId: { in: [copy.id, shared.id, zero.id, unscored.id] } },
+    })).toBe(0);
   });
 
   it("groups overlapping abstracts, assigns them consistently, and propagates one decision", async () => {
