@@ -75,6 +75,15 @@ describe("pooled navigator and decision contracts", () => {
       ).toBe(false);
     }
   });
+  it("accepts explicit likelihood sorting and rejects unknown sort orders", () => {
+    expect(
+      pooledNavigatorQuerySchema.parse({ poolId: "pool", sort: "LIKELIHOOD" }).sort,
+    ).toBe("LIKELIHOOD");
+    expect(
+      pooledNavigatorQuerySchema.safeParse({ poolId: "pool", sort: "unknown" }).success,
+    ).toBe(false);
+  });
+
   it("supports Maybe and rejects skip decisions or duplicate linked IDs", () => {
     const input = {
       poolId: "pool",

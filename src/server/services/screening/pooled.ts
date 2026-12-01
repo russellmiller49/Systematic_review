@@ -51,7 +51,7 @@ export const pooledNavigatorQuerySchema = pooledSelectionSchema.extend({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   q: z.string().trim().max(500).optional(),
   status: z.enum(["AVAILABLE", "MY_REVIEWED", "ALL"]).default("AVAILABLE"),
-  sort: z.enum(["QUEUE", "LIKELIHOOD"]).default("QUEUE"),
+  sort: z.enum(["QUEUE", "LIKELIHOOD"]).optional(),
 });
 
 export const createPooledAssignmentsSchema = z.object({
