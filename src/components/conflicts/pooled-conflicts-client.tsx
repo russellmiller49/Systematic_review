@@ -34,6 +34,7 @@ type Item = {
   stateToken: string;
   status: Status;
   synchronizationReason?: string;
+  papers?: CitationCardData[];
   citation: {
     id: string;
     title: string;
@@ -615,10 +616,40 @@ function PooledDecisionDialog({
   );
 }
 
+function PaperLabel({ item, id }: { item: Item; id?: string }) {
+  if (!item.papers || !id) return null;
+  const paper = item.papers.find((p) => p.id === id);
+  if (!paper) return <p>Record {id}</p>;
+  const source = [
+    paper.authors?.length ? formatAuthors(paper.authors, 1) : null,
+    paper.year,
+    paper.journal,
+    paper.pages,
+  ].filter(Boolean);
+  return (
+    <div className="my-2 break-words border-l-2 pl-3 text-sm">
+      {paper.title !== item.citation.title && <p>{paper.title}</p>}
+      {source.length > 0 && <p className="font-medium">{source.join(" · ")}</p>}
+      <p className="text-xs text-muted-foreground">
+        {paper.doi && <>DOI {paper.doi} · </>}
+        {paper.pmid && <>PMID {paper.pmid} · </>}
+        Record {id}
+      </p>
+    </div>
+  );
+}
+
 function ReviewerDecisions({ item }: { item: Item }) {
   return (
     <div className="space-y-2 text-sm">
       <p className="font-medium">Reviewer decisions</p>
+      {item.papers && (
+        <p className="text-muted-foreground">
+          {item.papers.length} citation records ·{" "}
+          {new Set(item.decisions.map((v) => v.reviewer.id)).size} distinct reviewers.
+          Each row shows the vote saved on that record.
+        </p>
+      )}
       {item.decisions.map((vote, index) => {
         const pico = item.picos.find((entry) => entry.id === vote.projectId);
         return (
@@ -633,6 +664,7 @@ function ReviewerDecisions({ item }: { item: Item }) {
                 PICO {pico.picoNumber} · {pico.title}
               </p>
             )}
+            <PaperLabel item={item} id={vote.citationId} />
             {vote.exclusionReason && (
               <p>Exclusion reason: {vote.exclusionReason.label}</p>
             )}
@@ -666,6 +698,7 @@ function HistoricalAdjudications({ item }: { item: Item }) {
                   ? `PICO ${pico.picoNumber} · ${pico.title}`
                   : "Linked PICO"}
               </p>
+              <PaperLabel item={item} id={record.citationId} />
               <p>
                 {adjudication.adjudicator.name ?? "Adjudicator"} ·{" "}
                 {adjudication.finalDecision.toLowerCase()} ·{" "}

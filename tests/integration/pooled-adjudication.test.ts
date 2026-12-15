@@ -485,6 +485,8 @@ it("blocks a same-PICO duplicate in an otherwise synchronized identity group", a
       normalizedTitle: source.normalizedTitle,
       doi: source.doi,
       pmid: source.pmid,
+      journal: "Second journal",
+      pages: "S44",
       authors: [],
     },
   });
@@ -521,7 +523,19 @@ it("blocks a same-PICO duplicate in an otherwise synchronized identity group", a
     stageId: copy.stageId,
   });
   const before = await snapshot(f);
-  expect((await item(f)).status).toBe("NEEDS_SYNCHRONIZATION");
+  const held = await item(f);
+  expect(held.status).toBe("NEEDS_SYNCHRONIZATION");
+  expect(held.papers).toHaveLength(4);
+  expect(held.decisions).toHaveLength(8);
+  for (const vote of held.decisions) {
+    const paper = held.papers?.find((p) => p.id === vote.citationId);
+    expect(paper).toBeDefined();
+    expect(paper?.journal).toBe(
+      vote.citationId === duplicate.id ? "Second journal" : null,
+    );
+    expect(paper?.pages).toBe(vote.citationId === duplicate.id ? "S44" : null);
+  }
+  expect(await snapshot(f)).toEqual(before);
   await expect(
     adjudication.adjudicatePooledConflict(
       ctx(f),
