@@ -309,6 +309,8 @@ export async function listPooledConflicts(
               abstract: true,
               authors: true,
               year: true,
+              journal: true,
+              pages: true,
               doi: true,
               pmid: true,
             },
@@ -350,6 +352,9 @@ export async function listPooledConflicts(
             },
           }),
         ]);
+      // A warning can group distinct reports. Label each original row by
+      // citation ID, never by title, PICO, or the longest abstract on the card.
+      const byId = new Map(citations.map((c) => [c.id, c]));
       const effectiveTime = (c: (typeof rows)[number]["linked"][number]) => {
         if (c.status === "RESOLVED" && c.resolvedAt)
           return {
@@ -406,6 +411,22 @@ export async function listPooledConflicts(
             .sort(
               (a, b) => (b.abstract?.length ?? 0) - (a.abstract?.length ?? 0),
             )[0]!,
+          papers:
+            r.status === "NEEDS_SYNCHRONIZATION"
+              ? r.state.group.map(({ id }) => {
+                  const c = byId.get(id)!;
+                  return {
+                    id,
+                    title: c.title,
+                    authors: c.authors,
+                    year: c.year,
+                    journal: c.journal,
+                    pages: c.pages,
+                    doi: c.doi,
+                    pmid: c.pmid,
+                  };
+                })
+              : undefined,
           status: r.status,
           synchronizationReason:
             r.status === "NEEDS_SYNCHRONIZATION"

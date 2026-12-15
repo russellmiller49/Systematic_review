@@ -230,6 +230,12 @@ try {
   data = fresh();
   data.items[0].status = "NEEDS_SYNCHRONIZATION";
   data.items[0].synchronizationReason = "Two copies in one PICO";
+  const warning = data.items[0];
+  warning.papers = [
+    { id: "c2", title: "Example pooled study", journal: "Second Journal", year: 2025, doi: "10.6000/second", pages: "S44" },
+    { id: "c1", title: "Example pooled study", journal: "First Journal", year: 2024, pmid: "123456" },
+  ];
+  warning.decisions.push({ ...warning.decisions[0], citationId: "c2", notes: "Other record" });
   data.items[0].historicalAdjudications = [
     {
       projectId: "p1",
@@ -251,6 +257,16 @@ try {
     .getByRole("button", { name: "Needs synchronization", exact: true })
     .click();
   await expect(page.getByText("Historical clinical rationale")).toBeVisible();
+  const first = page.getByText("Original vote").locator("..");
+  const second = page.getByText("Other record").locator("..");
+  await expect(first).toContainText("First Journal");
+  await expect(first).toContainText("PMID 123456");
+  await expect(first).not.toContainText("Second Journal");
+  await expect(second).toContainText("2025 · Second Journal · S44");
+  await expect(second).toContainText("DOI 10.6000/second");
+  await expect(second).not.toContainText("First Journal");
+  await expect(page.getByText("Historical clinical rationale").locator("..")).toContainText("Record c1");
+  console.log("PASS same reviewer and PICO show the exact publication per vote and adjudication");
   await expect(page.getByText(/Prior Adjudicator/)).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Adjudicate across linked PICOs" }),
